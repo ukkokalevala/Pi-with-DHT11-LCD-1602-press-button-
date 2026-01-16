@@ -1,0 +1,60 @@
+import time
+import Adafruit_DHT
+import RPi.GPIO as GPIO
+from RPLCD.i2c import CharLCD
+
+# -------- SETTINGS --------
+DHT_SENSOR = Adafruit_DHT.DHT11
+DHT_PIN = 4
+BUTTON_PIN = 17
+LCD_ADDR = 0x27   # change if needed
+# --------------------------
+
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(BUTTON_PIN, GPIO.IN, pull_up_down=GPIO.PUD_UP)
+
+lcd = CharLCD(
+    i2c_expander='PCF8574',
+    address=LCD_ADDR,
+    port=1,
+    cols=16,
+    rows=2
+)
+
+show_fahrenheit = False
+last_button = 1
+
+def c_to_f(c):
+    return c * 9 / 5 + 32
+
+try:
+    while True:
+        humidity, temperature_c = Adafruit_DHT.read_retry(DHT_SENSOR, DHT_PIN)
+
+        if humidity is not None and temperature_c is not None:
+            if show_fahrenheit:
+                temp = c_to_f(temperature_c)
+                unit = "F"
+            else:
+                temp = temperature_c
+                unit = "C"
+
+            lcd.clear()
+            lcd.write_string(f"Temp: {temp:.1f} {unit}")
+            lcd.crlf()
+            lcd.write_string(f"Humidity: {humidity:.0f}%")
+        else:
+            lcd.clear()
+            lcd.write_string("Sensor error")
+
+        button_state = GPIO.input(BUTTON_PIN)
+        if button_state == 0 and last_button == 1:
+            show_fahrenheit = not show_fahrenheit
+            time.sleep(0.3)  # debounce
+
+        last_button = button_state
+        time.sleep(1)
+
+except KeyboardInterrupt:
+    lcd.clear()
+    GPIO.cleanup()
